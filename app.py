@@ -75,15 +75,26 @@ def _sync_existing_webhooks():
         except Exception:
             pass
 
-def ensure_boot():
-    global _BOOTED
-    if _BOOTED: return
-    with _BOOT_LOCK:
-        if _BOOTED: return
+_BOOT_ERR = ""
+def _bg_boot():
+    global _BOOTED, _BOOT_ERR
+    try:
         asyncio.run_coroutine_threadsafe(_init_master(), _LOOP).result(timeout=45)
         threading.Thread(target=_sync_existing_webhooks, daemon=True).start()
         neon_sync.start_auto_sync(cloner.DB_FILE, 30)
         _BOOTED = True
+    except Exception as e:
+        _BOOT_ERR = str(e)
+        print("BOOT ERROR:", e)
+
+_BOOT_STARTED = False
+def ensure_boot():
+    global _BOOT_STARTED
+    if _BOOT_STARTED: return
+    with _BOOT_LOCK:
+        if _BOOT_STARTED: return
+        _BOOT_STARTED = True
+        threading.Thread(target=_bg_boot, daemon=True).start()
 
 async def _ensure_clone_app(bid: int):
     if bid in cloner.running_clones:
@@ -157,7 +168,7 @@ def home():
 @app.route("/ping")
 def ping():
     ensure_boot()
-    return "OK", 200
+    return ("OK" if _BOOTED else ("ERR: " + _BOOT_ERR if _BOOT_ERR else "BOOTING")), 200
 
 @app.route("/master_wh", methods=["POST"])
 def master_wh():
