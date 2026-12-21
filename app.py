@@ -165,6 +165,16 @@ def home():
     return render_template_string(HTML, db="CLOUD (PERMANENT)" if neon_sync.USE_PG else "LOCAL TEMP",
                                   master=cloner.MASTER_USERNAME, clones=cnt, ram=len(cloner.running_clones), ctpls=ct)
 
+@app.route("/boot_status")
+def boot_status():
+    return jsonify({
+        "booted": _BOOTED,
+        "started": _BOOT_STARTED,
+        "err": _BOOT_ERR,
+        "master": cloner.MASTER_USERNAME,
+        "ram_clones": len(cloner.running_clones),
+    })
+
 @app.route("/ping")
 def ping():
     ensure_boot()
